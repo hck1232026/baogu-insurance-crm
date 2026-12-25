@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>保顾助手｜保险客户管理</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202938;background:#f4f6fa}
+*{box-sizing:border-box}body{margin:0}.top{background:#173b67;color:white;padding:24px max(20px,calc((100% - 1100px)/2))}
+.top h1{margin:0 0 6px;font-size:25px}.top p{margin:0;color:#d8e5f5}
+main{max-width:1100px;margin:24px auto;padding:0 16px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{background:white;border:1px solid #e4e9f1;border-radius:12px;padding:16px;box-shadow:0 2px 8px #1b35500a}
+.stat small{color:#69778a}.stat strong{display:block;font-size:25px;margin-top:8px;color:#173b67}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.btn{border:0;border-radius:8px;padding:10px 14px;background:#1e5b96;color:white;font-weight:600;cursor:pointer}.btn.alt{background:#e8eef6;color:#23405e}.btn.danger{background:#a83c3c}
+h2{font-size:18px;margin:0 0 14px}.formgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+input,select,textarea{width:100%;padding:10px;border:1px solid #d6deea;border-radius:8px;background:white;font:inherit}
+label{font-size:13px;color:#536174;display:block;margin-bottom:5px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #edf0f5;vertical-align:top}th{color:#637187;font-weight:600}
+.tag{display:inline-block;border-radius:20px;padding:4px 8px;background:#edf3fb;color:#275783;font-size:12px}
+.empty{text-align:center;color:#8490a0;padding:26px}
+.note{color:#778397;font-size:12px;line-height:1.6;margin-top:18px}
+@media(max-width:650px){.stats{grid-template-columns:1fr}.formgrid{grid-template-columns:1fr}table{min-width:680px}.tablewrap{overflow:auto}}
+</style></head>
+<body>
+<header class="top"><h1>保顾助手</h1><p>轻量、清晰的保险客户与保单管理工具</p></header>
+<main>
+<section class="stats">
+<div class="card stat"><small>客户总数</small><strong id="customerCount">0</strong></div>
+<div class="card stat"><small>保单总数</small><strong id="policyCount">0</strong></div>
+<div class="card stat"><small>年缴保费合计</small><strong id="premiumTotal">¥0.00</strong></div>
+</section>
+<div class="toolbar">
+<button class="btn" id="addBtn">＋ 新增客户</button>
+<button class="btn alt" id="exportBtn">导出备份</button>
+<button class="btn alt" id="importBtn">导入备份</button>
+<input id="importFile" type="file" accept="application/json" hidden>
+</div>
+<section class="card" id="editor" hidden>
+<h2 id="formTitle">新增客户</h2>
+<form id="customerForm">
+<div class="formgrid">
+<div><label for="name">客户姓名 *</label><input id="name" required maxlength="40" placeholder="例如：王先生"></div>
+<div><label for="phone">联系电话（可选）</label><input id="phone" maxlength="30" placeholder="请避免填写非必要敏感信息"></div>
+<div><label for="need">保险需求</label><input id="need" maxlength="100" placeholder="例如：家庭保障"></div>
+<div><label for="product">险种 / 产品</label><input id="product" maxlength="80" placeholder="例如：重疾险"></div>
+<div><label for="amount">保额（元）</label><input id="amount" type="number" min="0" step="0.01" placeholder="0"></div>
+<div><label for="premium">年缴保费（元）</label><input id="premium" type="number" min="0" step="0.01" placeholder="0"></div>
+<div><label for="date">下次跟进日期</label><input id="date" type="date"></div>
+<div><label for="status">跟进状态</label><select id="status"><option>待联系</option><option>跟进中</option><option>已完成</option></select></div>
+<div><label for="memo">备注</label><input id="memo" maxlength="300" placeholder="记录一般性沟通要点"></div>
+</div>
+<div class="toolbar"><button class="btn" type="submit">保存客户</button><button class="btn alt" type="button" id="cancelBtn">取消</button></div>
+</form></section>
+<section class="card">
+<h2>客户档案</h2>
+<div class="tablewrap"><table><thead><tr><th>客户</th><th>需求 / 产品</th><th>保额</th><th>年缴保费</th><th>下次跟进</th><th>状态</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="empty" id="empty">还没有客户记录，点击“新增客户”开始使用。</div>
+</section>
+<p class="note">隐私提示：本工具为浏览器本地演示原型，数据保存在当前设备的浏览器中。请勿录入身份证号、银行卡号、健康资料等敏感个人信息；不要在公共设备上使用。正式业务使用前需完成安全、权限、加密、备份及合规评估。</p>
+</main>
+<script>
+const KEY='baogu-crm-v1';let records=JSON.parse(localStorage.getItem(KEY)||'[]');let editing=null;
+const $=id=>document.getElementById(id);const money=n=>'¥'+(Number(n)||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function save(){localStorage.setItem(KEY,JSON.stringify(records));render()}
+function render(){
+ $('customerCount').textContent=records.length;
+ $('policyCount').textContent=records.filter(x=>x.product||Number(x.amount)>0||Number(x.premium)>0).length;
+ $('premiumTotal').textContent=money(records.reduce((s,x)=>s+(Number(x.premium)||0),0));
+ $('rows').innerHTML='';
+ $('empty').hidden=records.length>0;
+ records.forEach((x,i)=>{const tr=document.createElement('tr');
+ const vals=[x.name,x.need+' / '+x.product,money(x.amount),money(x.premium),x.date||'—',x.status];
+ vals.forEach((v,j)=>{const td=document.createElement('td');if(j===5){const span=document.createElement('span');span.className='tag';span.textContent=v;td.append(span)}else td.textContent=v||'—';tr.append(td)});
+ const td=document.createElement('td');const edit=document.createElement('button');edit.className='btn alt';edit.textContent='编辑';edit.onclick=()=>openForm(i);
+ const del=document.createElement('button');del.className='btn danger';del.style.marginLeft='6px';del.textContent='删除';del.onclick=()=>{if(confirm('确定删除这条客户记录吗？')){records.splice(i,1);save()}};
+ td.append(edit,del);tr.append(td);$('rows').append(tr);
+ });
+}
+function openForm(i=null){editing=i;$('editor').hidden=false;$('formTitle').textContent=i===null?'新增客户':'编辑客户';
+ const x=i===null?{}:records[i];['name','phone','need','product','amount','premium','date','status','memo'].forEach(k=>$(k).value=x[k]??(k==='status'?'待联系':''));$('editor').scrollIntoView({behavior:'smooth'});}
+$('addBtn').onclick=()=>openForm();$('cancelBtn').onclick=()=>{$('editor').hidden=true;editing=null};
+$('customerForm').onsubmit=e=>{e.preventDefault();const x={};['name','phone','need','product','amount','premium','date','status','memo'].forEach(k=>x[k]=$(k).value.trim());if(editing===null)records.unshift(x);else records[editing]=x;save();$('editor').hidden=true;editing=null;e.target.reset()};
+$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='baogu-crm-backup.json';a.click();URL.revokeObjectURL(a.href)};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data))throw Error();if(confirm('导入将替换当前浏览器中的客户记录，是否继续？')){records=data;save()}}catch{alert('文件格式不正确，无法导入')}e.target.value=''};
+render();
+</script></body></html>
